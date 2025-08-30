@@ -1,0 +1,39 @@
+SUPABASE FIXES FOR LEAVE REGISTRY:
+
+1. RUN THIS SQL IN SUPABASE SQL EDITOR:
+
+-- Fix RLS policies for proper deletion
+DROP POLICY IF EXISTS "Users can delete their own claims" ON public.claims;
+DROP POLICY IF EXISTS "Users can delete their own contributions" ON public.contributions;
+DROP POLICY IF EXISTS "Users can update claimed gifts" ON public.gifts;
+
+CREATE POLICY "Users can delete their own claims" ON public.claims
+  FOR DELETE USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can delete their own contributions" ON public.contributions
+  FOR DELETE USING (auth.uid() = user_id);
+
+-- Users can only update gifts for purchase status, not edit gift details
+CREATE POLICY "Users can mark claimed gifts as purchased" ON public.gifts
+  FOR UPDATE USING (
+    claimed_by = auth.uid() AND 
+    (OLD.purchased IS DISTINCT FROM NEW.purchased OR OLD.claimed_at IS DISTINCT FROM NEW.claimed_at)
+  );
+
+-- Ensure users can only claim/unclaim, not edit gift content
+CREATE POLICY "Users can claim/unclaim gifts" ON public.gifts
+  FOR UPDATE USING (
+    (OLD.claimed_by IS NULL AND NEW.claimed_by = auth.uid()) OR
+    (OLD.claimed_by = auth.uid() AND NEW.claimed_by IS NULL)
+  );
+
+2. STRUCTURE UNDERSTANDING:
+- Users can JOIN registries (not create/edit events)
+- Users can CLAIM/UNCLAIM gifts (not edit gift details)
+- Users can PURCHASE claimed gifts (mark as purchased)
+- Users can LEAVE registry (removes all their participation)
+- Only EVENT CREATORS can edit events and gifts
+
+3. TEST LEAVE REGISTRY:
+SELECT * FROM claims WHERE user_id = 'your-user-id';
+SELECT * FROM contributions WHERE user_id = 'your-user-id';
